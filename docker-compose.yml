@@ -1,0 +1,52 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.0
+    container_name: mlflow-server
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns:/mlflow/mlruns
+      - ./mlflow:/mlflow
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db --artifacts-destination /mlflow/mlruns --serve-artifacts
+
+  trainer:
+    build:
+      context: .
+      dockerfile: ml/Dockerfile
+    container_name: loan-trainer
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+    depends_on:
+      - mlflow
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: loan-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/artifacts/model.joblib
+      - PREPROCESSOR_PATH=/app/artifacts/preprocessor.joblib
+      - METADATA_PATH=/app/artifacts/metadata.json
+    volumes:
+      - ./artifacts:/app/artifacts
+    depends_on:
+      - mlflow
+      - trainer
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: loan-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://backend:8000
+    depends_on:
+      - backend
