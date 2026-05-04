@@ -66,12 +66,20 @@ def predict(payload: PredictionRequest):
     pred = int(model.predict(transformed_dense)[0])
     prob = float(model.predict_proba(transformed_dense)[0, 1])
 
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer.shap_values(transformed_dense)
-    if isinstance(shap_values, list):
-        values = np.array(shap_values[1][0]).flatten()
-    else:
-        values = np.array(shap_values[0]).flatten()
+    try:
+        explainer = shap.TreeExplainer(model)
+        shap_values = explainer.shap_values(transformed_dense)
+        if isinstance(shap_values, list):
+            values = np.array(shap_values[1][0]).flatten()
+        else:
+            values = np.array(shap_values[0]).flatten()
+    except Exception:
+        # Fallback for non-tree models like LogisticRegression
+        if hasattr(model, "coef_"):
+            # Use coefficients multiplied by feature values as a proxy for feature importance
+            values = (model.coef_[0] * transformed_dense[0]).flatten()
+        else:
+            values = np.zeros(transformed_dense.shape[1])
 
     top_idx = np.argsort(np.abs(values))[-5:][::-1]
     explanation = [

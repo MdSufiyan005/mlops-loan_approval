@@ -8,9 +8,13 @@ import mlflow.sklearn
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import ExtraTreesClassifier, GradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from xgboost import XGBClassifier
+from lightgbm import LGBMClassifier
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
+from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -44,10 +48,20 @@ def clean_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_preprocessor(numeric: list[str], categorical: list[str]) -> ColumnTransformer:
+    num_pipeline = Pipeline(steps=[
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler", StandardScaler())
+    ])
+    
+    cat_pipeline = Pipeline(steps=[
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+    ])
+
     return ColumnTransformer(
         transformers=[
-            ("num", StandardScaler(), numeric),
-            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical),
+            ("num", num_pipeline, numeric),
+            ("cat", cat_pipeline, categorical),
         ]
     )
 
@@ -77,6 +91,9 @@ def main() -> None:
     X = df.drop(columns=[target_col])
     X.columns = [c.strip().lower().replace(" ", "_") for c in X.columns]
 
+    if "loan_id" in X.columns:
+        X = X.drop(columns=["loan_id"])
+
     categorical = X.select_dtypes(include=["object"]).columns.tolist()
     numeric = [c for c in X.columns if c not in categorical]
 
@@ -89,13 +106,12 @@ def main() -> None:
     mlflow.set_experiment("loan-approval-mvp")
 
     candidate_models = {
-        "RandomForestClassifier": RandomForestClassifier(
+        "RandomForest": RandomForestClassifier(
             n_estimators=300, max_depth=12, random_state=42
         ),
-        "ExtraTreesClassifier": ExtraTreesClassifier(
-            n_estimators=300, max_depth=12, random_state=42
-        ),
-        "GradientBoostingClassifier": GradientBoostingClassifier(random_state=42),
+        "Logistic": LogisticRegression(random_state=42, max_iter=1000),
+        "XGBoost": XGBClassifier(random_state=42),
+        "LightGBM": LGBMClassifier(random_state=42, verbose=-1),
     }
 
     best_accuracy = -1.0
@@ -118,7 +134,8 @@ def main() -> None:
                 "f1": float(f1_score(y_test, preds)),
                 "roc_auc": float(roc_auc_score(y_test, probs)),
             }
-
+            print(f"model : {model_name}")
+            print(f"metrics : {metrics}")
             mlflow.log_param("model", model_name)
             mlflow.log_metrics(metrics)
             mlflow.sklearn.log_model(pipeline, artifact_path="model")
