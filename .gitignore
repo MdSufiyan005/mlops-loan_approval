@@ -8,9 +8,13 @@ __pycache__/
 # Data and artifacts
 data/raw/
 data/processed/
+mlflow/mlflow.db
 artifacts/
 mlruns/
 
 # Local env
 .env
 
+outputs/
+no
+notes.py

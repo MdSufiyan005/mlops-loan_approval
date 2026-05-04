@@ -34,7 +34,7 @@ python3 ml/train.py
 
 ## 5) Run stack
 ```bash
-docker compose up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
 Access:

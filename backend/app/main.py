@@ -10,6 +10,7 @@ import pandas as pd
 import shap
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from prometheus_fastapi_instrumentator import Instrumentator
 
 
 class PredictionRequest(BaseModel):
@@ -17,6 +18,9 @@ class PredictionRequest(BaseModel):
 
 
 app = FastAPI(title="Loan Approval Backend", version="0.1.0")
+
+# Instrument the FastAPI app for Prometheus
+Instrumentator().instrument(app).expose(app)
 
 
 @lru_cache(maxsize=1)
